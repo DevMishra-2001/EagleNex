@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useActionState, useRef, type MouseEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, Check } from "lucide-react";
+import { ArrowUpRight, Check, Loader2 } from "lucide-react";
+import { submitQuickContact } from "@/actions/contact";
+import type { ContactFormState } from "@/types";
 import IconBadge from "@/components/common/IconBadge";
 import Reveal from "@/components/ui/Reveal";
 import { CONTACT_OPTIONS, CTA_PROMISES, SOCIAL_PROOF_GRADIENTS } from "@/constants/content";
@@ -10,9 +12,13 @@ import { EASE_OUT } from "@/constants/motion";
 import { SECTION_IDS } from "@/constants/site";
 import { cn } from "@/utils/cn";
 
+const QUICK_INITIAL: ContactFormState = { status: "idle", message: "" };
+
 export default function CTA() {
   const card = useRef<HTMLDivElement>(null);
-  const [sent, setSent] = useState(false);
+  // email-only enquiry, sent through EmailJS by a server action
+  const [state, formAction, pending] = useActionState(submitQuickContact, QUICK_INITIAL);
+  const sent = state.status === "success";
 
   // spotlight that follows the cursor (CSS variables, no re-render)
   const onMove = (e: MouseEvent) => {
@@ -20,11 +26,6 @@ export default function CTA() {
     const r = el.getBoundingClientRect();
     el.style.setProperty("--mx", `${e.clientX - r.left}px`);
     el.style.setProperty("--my", `${e.clientY - r.top}px`);
-  };
-
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    setSent(true);
   };
 
   return (
@@ -77,33 +78,47 @@ export default function CTA() {
                           animate={{ opacity: 1, y: 0 }}
                           className="flex items-center gap-3 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-6 py-4 text-emerald-500"
                         >
-                          <Check className="h-5 w-5" /> Thanks! We&apos;ll be in touch within 24 hours.
+                          <Check className="h-5 w-5" /> {state.message}
                         </motion.div>
                       ) : (
                         <motion.form
                           key="form"
                           exit={{ opacity: 0, y: -10 }}
-                          onSubmit={onSubmit}
-                          className="flex flex-col gap-3 rounded-full transition sm:flex-row sm:border sm:border-white/15 sm:bg-white/5 sm:p-1.5 sm:backdrop-blur sm:focus-within:border-brand-violet/60 sm:focus-within:shadow-[0_0_0_4px_rgba(139,92,246,0.15)]"
+                          action={formAction}
+                          className="relative flex flex-col gap-3 rounded-full transition sm:flex-row sm:border sm:border-white/15 sm:bg-white/5 sm:p-1.5 sm:backdrop-blur sm:focus-within:border-brand-violet/60 sm:focus-within:shadow-[0_0_0_4px_rgba(139,92,246,0.15)]"
                         >
                           <input
                             type="email"
+                            name="email"
                             required
+                            aria-label="Your email"
+                            autoComplete="email"
+                            defaultValue={state.values?.email}
+                            aria-invalid={state.status === "error" || undefined}
+                            aria-describedby={state.status === "error" ? "quick-contact-error" : undefined}
                             placeholder="you@company.com"
                             className="flex-1 rounded-full border border-white/15 bg-white/5 px-6 py-3 text-white placeholder:text-zinc-500 focus:outline-none sm:border-0 sm:bg-transparent"
                           />
+                          {/* honeypot for bots, hidden from people and screen readers */}
+                          <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-px w-px opacity-0" />
                           <button
                             type="submit"
-                            className="group/btn inline-flex items-center justify-center gap-3 rounded-full bg-white py-2 pr-2 pl-6 font-semibold text-ink-950 transition hover:bg-zinc-200"
+                            disabled={pending}
+                            className="group/btn inline-flex items-center justify-center gap-3 rounded-full bg-white py-2 pr-2 pl-6 font-semibold text-ink-950 transition hover:bg-zinc-200 disabled:cursor-wait disabled:opacity-70"
                           >
-                            Get started
+                            {pending ? "Sending…" : "Get started"}
                             <span className="grid h-8 w-8 place-items-center rounded-full bg-ink-950 text-white transition-transform group-hover/btn:rotate-45">
-                              <ArrowUpRight className="h-4 w-4" />
+                              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUpRight className="h-4 w-4" />}
                             </span>
                           </button>
                         </motion.form>
                       )}
                     </AnimatePresence>
+                    {state.status === "error" && (
+                      <p id="quick-contact-error" role="alert" className="mt-3 pl-6 text-sm text-pink-500">
+                        {state.message}
+                      </p>
+                    )}
                   </div>
 
                   <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-zinc-400">
